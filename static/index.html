@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>HR Hunter</title>
+<style>
+  :root {
+    --bg:#07080c; --panel:#0d0f16; --panel2:#11141d; --line:#1d2230; --line2:#2a3142;
+    --txt:#e6e9f2; --dim:#8b93a7; --mute:#5b6378;
+    --acc:#7c5cff; --acc2:#22d3ee; --ok:#34d399; --warn:#fbbf24; --bad:#f87171;
+    --r:12px; --font:Inter, "SF Pro Text", system-ui, -apple-system, sans-serif; --mono:"JetBrains Mono", ui-monospace, Menlo, monospace;
+  }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { height:100%; }
+  body { background:var(--bg); color:var(--txt); font:14px/1.5 var(--font); -webkit-font-smoothing:antialiased; }
+  body::before { content:""; position:fixed; inset:-20% -10% auto auto; width:60vw; height:60vw; background:radial-gradient(circle, rgba(124,92,255,.13), transparent 60%); pointer-events:none; z-index:0; }
+  button { font:inherit; cursor:pointer; }
+  input, textarea, select { font:inherit; color:var(--txt); }
+  a { color:var(--acc2); text-decoration:none; }
+  code { font-family:var(--mono); font-size:12px; }
+  .app { position:relative; z-index:1; display:grid; grid-template-columns:288px minmax(0,1fr); height:100vh; }
+
+  /* sidebar tree */
+  aside { border-right:1px solid var(--line); background:rgba(13,15,22,.85); backdrop-filter:blur(12px); display:flex; flex-direction:column; min-height:0; }
+  .brand { display:flex; align-items:center; gap:10px; padding:20px 18px 14px; font-weight:700; letter-spacing:-.01em; cursor:pointer; }
+  .logo { width:28px; height:28px; border-radius:8px; background:linear-gradient(135deg,var(--acc),var(--acc2)); display:grid; place-items:center; font-size:14px; box-shadow:0 0 24px rgba(124,92,255,.45); flex:none; }
+  .brand small { display:block; font-weight:500; color:var(--mute); font-size:11px; letter-spacing:.06em; }
+  .side-label { padding:12px 18px 6px; font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--mute); display:flex; justify-content:space-between; align-items:center; }
+  .tree { flex:1; overflow:auto; padding:0 8px 10px; }
+  .node { display:flex; align-items:center; gap:9px; padding:8px 10px; border-radius:9px; cursor:pointer; border:1px solid transparent; user-select:none; }
+  .node:hover { background:var(--panel2); }
+  .node.on { background:var(--panel2); border-color:var(--line2); }
+  .node .chev { width:14px; color:var(--mute); font-size:10px; transition:.15s; flex:none; text-align:center; }
+  .node .chev.open { transform:rotate(90deg); }
+  .node b { font-weight:600; font-size:13px; flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .kids { margin-left:22px; border-left:1px solid var(--line); padding-left:6px; margin-bottom:6px; }
+  .area { display:flex; align-items:center; gap:8px; padding:6px 10px; border-radius:8px; cursor:pointer; color:var(--dim); font-size:13px; border:1px solid transparent; }
+  .area:hover { background:var(--panel2); color:var(--txt); }
+  .area.on { background:rgba(124,92,255,.12); border-color:rgba(124,92,255,.35); color:var(--txt); }
+  .area span.t { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .area .cnt { font:11px var(--mono); color:var(--mute); }
+  .area.add { color:var(--mute); font-size:12px; }
+  .sdot { width:7px; height:7px; border-radius:50%; background:var(--line2); flex:none; }
+  .sdot.run { background:var(--acc2); box-shadow:0 0 8px var(--acc2); animation:pulse 1.2s infinite; }
+  .sdot.has { background:var(--ok); }
+  .av { width:30px; height:30px; flex:none; border-radius:50%; display:grid; place-items:center; font-weight:600; font-size:11px; background:linear-gradient(135deg,#2b2357,#123a46); color:#cfd6ff; }
+  .side-foot { border-top:1px solid var(--line); padding:12px 14px; display:flex; flex-direction:column; gap:8px; }
+  .status { font:12px var(--mono); color:var(--mute); display:flex; align-items:center; gap:8px; }
+  .dot { width:7px; height:7px; border-radius:50%; background:var(--ok); box-shadow:0 0 8px var(--ok); }
+
+  /* buttons */
+  .btn { display:inline-flex; align-items:center; justify-content:center; gap:7px; padding:8px 14px; border-radius:9px; border:1px solid var(--line2); background:var(--panel2); color:var(--txt); font-weight:500; font-size:13px; transition:.15s; white-space:nowrap; }
+  .btn:hover { border-color:#3a4358; background:#161a25; }
+  .btn.pri { background:linear-gradient(135deg,var(--acc),#5b8cff); border-color:transparent; color:#fff; box-shadow:0 4px 20px rgba(124,92,255,.35); }
+  .btn.pri:hover { filter:brightness(1.08); }
+  .btn.danger { color:var(--bad); }
+  .btn.red { background:var(--bad); border-color:transparent; color:#1a0606; font-weight:600; }
+  .btn.ghost { background:transparent; border-color:transparent; color:var(--dim); }
+  .btn.ghost:hover { color:var(--txt); background:var(--panel2); }
+  .btn:disabled { opacity:.45; cursor:not-allowed; filter:none; }
+  .btn.sm { padding:5px 10px; font-size:12px; }
+
+  /* layout */
+  main { overflow:auto; min-height:0; }
+  .wrap { max-width:1120px; margin:0 auto; padding:26px 32px 80px; }
+  .crumb { color:var(--mute); font-size:12px; margin-bottom:10px; display:flex; gap:6px; align-items:center; }
+  .crumb a { color:var(--dim); } .crumb a:hover { color:var(--txt); }
+  .head { display:flex; align-items:flex-start; justify-content:space-between; gap:20px; margin-bottom:22px; }
+  .head h1 { font-size:24px; font-weight:650; letter-spacing:-.02em; display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .head p { color:var(--dim); margin-top:3px; }
+  .chip { font-size:12px; font-weight:500; padding:3px 10px; border-radius:99px; border:1px solid var(--line2); color:var(--dim); background:var(--panel2); }
+  .chip.loc { color:var(--acc2); border-color:rgba(34,211,238,.3); background:rgba(34,211,238,.06); }
+  .actions { display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; align-items:center; }
+  .stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin-bottom:22px; }
+  .stat { background:var(--panel); border:1px solid var(--line); border-radius:var(--r); padding:14px 16px; }
+  .stat small { color:var(--mute); font-size:11px; text-transform:uppercase; letter-spacing:.08em; }
+  .stat b { display:block; font-size:24px; font-weight:650; margin-top:2px; letter-spacing:-.02em; }
+  .tabs { display:flex; gap:4px; border-bottom:1px solid var(--line); margin-bottom:20px; overflow-x:auto; }
+  .tab { padding:10px 14px; background:none; border:0; color:var(--dim); border-bottom:2px solid transparent; margin-bottom:-1px; font-weight:500; white-space:nowrap; }
+  .tab.on { color:var(--txt); border-color:var(--acc); }
+  .tab .n { font:11px var(--mono); background:var(--panel2); border:1px solid var(--line2); padding:1px 6px; border-radius:99px; margin-left:6px; color:var(--dim); }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:var(--r); margin-bottom:18px; }
+  .card-h { padding:14px 18px; border-bottom:1px solid var(--line); display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
+  .card-h h3 { font-size:13px; font-weight:600; }
+  .card-b { padding:18px; }
+  .alert { padding:12px 16px; border-radius:10px; border:1px solid rgba(251,191,36,.35); background:rgba(251,191,36,.06); color:#fde68a; margin-bottom:18px; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
+
+  /* areas grid */
+  .areas { display:grid; grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:12px; }
+  .acard { background:var(--panel); border:1px solid var(--line); border-radius:var(--r); padding:16px; cursor:pointer; transition:.15s; }
+  .acard:hover { border-color:var(--line2); transform:translateY(-1px); }
+  .acard h4 { font-size:15px; font-weight:600; } .acard .chip { display:inline-block; margin-top:6px; }
+  .acard .row { display:flex; gap:14px; margin-top:12px; font-size:12px; color:var(--mute); }
+  .acard .row b { color:var(--txt); font-weight:600; font-size:14px; display:block; }
+  .acard.new { border-style:dashed; display:grid; place-items:center; color:var(--dim); min-height:120px; }
+
+  /* form */
+  .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px 16px; }
+  .f { display:flex; flex-direction:column; gap:6px; }
+  .f.full { grid-column:1/-1; }
+  .f label { font-size:12px; color:var(--dim); font-weight:500; display:flex; gap:6px; align-items:center; }
+  .need { font-size:10px; color:var(--warn); border:1px solid rgba(251,191,36,.35); border-radius:99px; padding:0 6px; }
+  .in { background:var(--bg); border:1px solid var(--line2); border-radius:9px; padding:9px 11px; outline:0; width:100%; transition:.15s; }
+  .in:focus { border-color:var(--acc); box-shadow:0 0 0 3px rgba(124,92,255,.18); }
+  .in.miss { border-color:rgba(251,191,36,.5); }
+  .in:disabled { opacity:.7; }
+  textarea.in { resize:vertical; min-height:70px; line-height:1.5; }
+  .section-t { grid-column:1/-1; font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--mute); padding-top:12px; border-top:1px solid var(--line); margin-top:4px; }
+  .section-t:first-child { border:0; padding-top:0; margin-top:0; }
+  .resume { display:flex; align-items:center; gap:10px; padding:10px 12px; border:1px dashed var(--line2); border-radius:9px; color:var(--dim); }
+  .resume b { color:var(--txt); font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .hint { color:var(--mute); font-size:12px; }
+
+  /* table */
+  .toolbar { display:flex; gap:8px; align-items:center; justify-content:space-between; padding:12px 14px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  .seg { display:flex; background:var(--bg); border:1px solid var(--line2); border-radius:9px; padding:2px; overflow:auto; }
+  .seg button { background:none; border:0; color:var(--dim); padding:5px 10px; border-radius:7px; font-size:12px; white-space:nowrap; }
+  .seg button.on { background:var(--panel2); color:var(--txt); }
+  .tscroll { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; }
+  th { text-align:left; font-size:11px; text-transform:uppercase; letter-spacing:.07em; color:var(--mute); font-weight:500; padding:10px 14px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  td { padding:12px 14px; border-bottom:1px solid var(--line); vertical-align:top; word-break:break-word; }
+  tr:last-child td { border-bottom:0; }
+  tr.row { cursor:pointer; } tr.row:hover td { background:rgba(255,255,255,.015); }
+  td .sub { color:var(--mute); font-size:12px; }
+  .badge { font:11px var(--mono); padding:2px 8px; border-radius:99px; border:1px solid; text-transform:capitalize; white-space:nowrap; }
+  .b-found { color:var(--warn); border-color:rgba(251,191,36,.3); background:rgba(251,191,36,.06); }
+  .b-sent, .b-done { color:var(--ok); border-color:rgba(52,211,153,.3); background:rgba(52,211,153,.06); }
+  .b-failed, .b-error { color:var(--bad); border-color:rgba(248,113,113,.3); background:rgba(248,113,113,.06); }
+  .b-skipped, .b-cancelled, .b-interrupted { color:var(--mute); border-color:var(--line2); }
+  .b-running { color:var(--acc2); border-color:rgba(34,211,238,.3); background:rgba(34,211,238,.06); }
+  .expand td { background:var(--panel2); }
+  .pitch { display:grid; gap:10px; }
+  .pitch .bar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  input[type=checkbox] { accent-color:var(--acc); width:15px; height:15px; }
+  .empty { padding:44px 20px; text-align:center; color:var(--mute); }
+  .empty b { display:block; color:var(--txt); font-size:15px; margin-bottom:4px; }
+
+  /* log */
+  .log { font:12.5px/1.7 var(--mono); padding:16px 18px; max-height:560px; overflow:auto; color:#a9b4d0; word-break:break-word; }
+  .log .ok { color:var(--ok); } .log .error { color:var(--bad); } .log .warn { color:#d6b25e; } .log .tm { color:var(--mute); margin-right:10px; }
+  .live { display:inline-flex; align-items:center; gap:6px; font:12px var(--mono); color:var(--acc2); }
+  .live::before { content:""; width:7px; height:7px; border-radius:50%; background:var(--acc2); animation:pulse 1.2s infinite; }
+  @keyframes pulse { 50% { opacity:.25; } }
+
+  /* onboarding */
+  .onb { max-width:620px; margin:6vh auto 0; }
+  .onb h1 { font-size:30px; letter-spacing:-.03em; font-weight:700; }
+  .onb h1 em { font-style:normal; background:linear-gradient(90deg,var(--acc),var(--acc2)); -webkit-background-clip:text; color:transparent; }
+  .onb > p { color:var(--dim); margin:8px 0 26px; }
+  .drop { border:1.5px dashed var(--line2); border-radius:14px; padding:30px; text-align:center; cursor:pointer; transition:.15s; background:var(--panel); }
+  .drop:hover, .drop.over { border-color:var(--acc); background:rgba(124,92,255,.06); }
+  .drop b { display:block; font-size:15px; margin:8px 0 2px; }
+  .drop small { color:var(--mute); }
+  .cmd { margin-top:14px; display:flex; gap:8px; padding:6px; border-radius:14px; border:1px solid var(--line2); background:var(--panel); }
+  .cmd:focus-within { border-color:var(--acc); box-shadow:0 0 0 3px rgba(124,92,255,.15), 0 0 40px rgba(124,92,255,.15); }
+  .cmd input { flex:1; min-width:0; background:none; border:0; outline:0; padding:10px 12px; font-size:15px; }
+  .spinner { width:34px; height:34px; border:3px solid var(--line2); border-top-color:var(--acc); border-radius:50%; animation:spin .8s linear infinite; margin:0 auto 14px; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+
+  /* modal + toast */
+  .modal { position:fixed; inset:0; background:rgba(0,0,0,.6); backdrop-filter:blur(4px); display:grid; place-items:center; z-index:60; padding:16px; }
+  .modal .box { width:100%; max-width:440px; background:var(--panel); border:1px solid var(--line2); border-radius:14px; padding:22px; box-shadow:0 20px 60px rgba(0,0,0,.6); }
+  .modal h3 { font-size:16px; margin-bottom:6px; } .modal p { color:var(--dim); margin-bottom:14px; }
+  .modal label.opt { display:flex; gap:10px; align-items:flex-start; padding:10px 12px; border:1px solid var(--line2); border-radius:9px; margin-bottom:8px; cursor:pointer; }
+  .modal label.opt small { display:block; color:var(--mute); }
+  .modal .bar { display:flex; justify-content:flex-end; gap:8px; margin-top:16px; }
+  .modal .f { margin-bottom:12px; }
+  .toast { position:fixed; bottom:22px; left:50%; transform:translateX(-50%) translateY(20px); background:var(--panel2); border:1px solid var(--line2); padding:10px 16px; border-radius:10px; opacity:0; transition:.25s; z-index:70; box-shadow:0 10px 40px rgba(0,0,0,.5); pointer-events:none; max-width:90vw; }
+  .toast.on { opacity:1; transform:translateX(-50%); }
+  .toast.err { border-color:rgba(248,113,113,.5); color:#fecaca; }
+  .hide { display:none !important; }
+  .menu-btn { display:none; }
+
+  @media (max-width: 860px) {
+    .app { grid-template-columns:minmax(0,1fr); }
+    main { overflow-x:hidden; }
+    aside { position:fixed; inset:0 auto 0 0; width:290px; z-index:40; transform:translateX(-100%); transition:.2s; }
+    aside.open { transform:none; box-shadow:0 0 60px rgba(0,0,0,.7); }
+    .menu-btn { display:inline-flex; margin-bottom:12px; }
+    .wrap { padding:16px 14px 80px; }
+    .head { flex-direction:column; }
+    .actions { justify-content:flex-start; }
+    .stats { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .grid { grid-template-columns:minmax(0,1fr); }
+    .hide-m { display:none; }
+    td, th { padding:10px; font-size:13px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside id="side">
+    <div class="brand" onclick="go('#/')"><div class="logo">⚡</div><div>HR Hunter<small>AI OUTREACH</small></div></div>
+    <div class="side-label">People <button class="btn sm ghost" onclick="go('#/new')">+ New person</button></div>
+    <div class="tree" id="tree"></div>
+    <div class="side-foot">
+      <a class="btn" href="/api/excel">⬇ Export Excel</a>
+      <div class="status"><span class="dot"></span><span id="agentStatus">agent online</span></div>
+    </div>
+  </aside>
+  <main id="main"><div class="wrap" id="view"></div></main>
+</div>
+<input type="file" id="file" accept=".pdf,application/pdf" hidden>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ============ utils ============ */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+const initials = n => (n || '?').trim().split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase() || '?';
+const typing = () => { const a = document.activeElement; return a && ['INPUT', 'TEXTAREA', 'SELECT'].includes(a.tagName) && a.type !== 'checkbox'; };
+function toast(t, err) { const e = $('#toast'); e.textContent = t; e.className = 'toast on' + (err ? ' err' : ''); clearTimeout(e._t); e._t = setTimeout(() => e.className = 'toast', err ? 5000 : 2600); }
+
+async function api(url, body, method) {
+  const opt = body instanceof FormData ? { method:'POST', body } :
+              body !== undefined ? { method: method || 'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(body) } :
+              method ? { method } : {};
+  let r;
+  try { r = await fetch(url, opt); } catch (e) { toast('Server not reachable. Is it awake? Run: wake up', true); throw e; }
+  if (r.status === 401) { pinScreen(); throw new Error('pin'); }
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) { toast(data.error || `Error ${r.status}`, true); throw new Error(data.error || r.status); }
+  return data;
+}
+function modal(html) {
+  const m = document.createElement('div'); m.className = 'modal'; m.innerHTML = `<div class="box">${html}</div>`;
+  m.onclick = e => { if (e.target === m) m.remove(); };
+  document.body.appendChild(m);
+  const c = m.querySelector('[data-close]'); if (c) c.onclick = () => m.remove();
+  return m;
+}
+function confirmBox(title, text, okLabel, opt) {
+  return new Promise(res => {
+    const m = modal(`<h3>${esc(title)}</h3><p>${text}</p>${opt ? `<label class="opt"><input type="checkbox" id="mopt"><span>${opt}</span></label>` : ''}
+      <div class="bar"><button class="btn" data-close>Cancel</button><button class="btn red" id="mok">${esc(okLabel)}</button></div>`);
+    m.querySelector('[data-close]').onclick = () => { m.remove(); res(null); };
+    m.querySelector('#mok').onclick = () => { const v = opt ? m.querySelector('#mopt').checked : true; m.remove(); res({ opt:v }); };
+  });
+}
+
+/* ============ state + routing ============ */
+let TREE = [], view = null, C = null, P = null, tab = 'contacts', filter = 'all', open = null, sel = new Set(), expanded = JSON.parse(localStorage.expanded || '{}');
+const go = h => { if (location.hash === h) route(); else location.hash = h; };
+window.onhashchange = route;
+
+async function loadTree() {
+  TREE = (await api('/api/tree')).people;
+  const running = TREE.flatMap(p => p.campaigns).filter(c => c.active).length;
+  $('#agentStatus').textContent = running ? `${running} job${running > 1 ? 's' : ''} running` : 'agent online';
+  renderTree();
+}
+function renderTree() {
+  const h = location.hash;
+  $('#tree').innerHTML = TREE.length ? TREE.map(p => {
+    const ex = expanded[p.id] !== false;
+    return `<div class="node ${h === '#/p/' + p.id ? 'on' : ''}" onclick="go('#/p/${p.id}')">
+        <span class="chev ${ex ? 'open' : ''}" onclick="event.stopPropagation();toggleNode('${p.id}')">▶</span>
+        <div class="av">${esc(initials(p.name))}</div><b>${esc(p.name || 'Unnamed person')}</b></div>
+      ${ex ? `<div class="kids">${p.campaigns.map(c => `
+        <div class="area ${h === '#/c/' + c.id ? 'on' : ''}" onclick="go('#/c/${c.id}')" title="${esc(c.name)}">
+          <span class="sdot ${c.active ? 'run' : c.stats.total ? 'has' : ''}"></span><span class="t">${esc(c.name)}</span>
+          <span class="cnt">${c.stats.sent || 0}/${c.stats.total || 0}</span></div>`).join('')}
+        <div class="area add" onclick="addArea('${p.id}')">+ Add job area</div></div>` : ''}`;
+  }).join('') : '<div class="empty" style="padding:20px">No people yet</div>';
+}
+function toggleNode(id) { expanded[id] = expanded[id] === false; localStorage.expanded = JSON.stringify(expanded); renderTree(); }
+
+async function route() {
+  $('#side').classList.remove('open');
+  const [, kind, id] = location.hash.split('/');
+  C = P = null; open = null; sel.clear(); filter = 'all';
+  if (kind !== 'new') await loadTree().catch(() => {});
+  if (kind === 'c' && id) { view = 'campaign'; tab = localStorage['tab_' + id] || 'contacts'; await loadCampaign(id).catch(() => go('#/')); }
+  else if (kind === 'p' && id) { view = 'person'; await loadPerson(id).catch(() => go('#/')); }
+  else if (kind === 'new') { view = 'new'; renderNew(); }
+  else {
+    view = 'home';
+    const last = localStorage.last;
+    const all = TREE.flatMap(p => p.campaigns.map(c => c.id));
+    if (last && (all.includes(last.split('/')[2]) || TREE.some(p => p.id === last.split('/')[2]))) return go(last);
+    if (all[0]) return go('#/c/' + all[0]);
+    if (TREE[0]) return go('#/p/' + TREE[0].id);
+    return go('#/new');
+  }
+  if (view !== 'new') localStorage.last = location.hash;
+  renderTree();
+}
+
+/* ============ PIN ============ */
+function pinScreen() {
+  $('#side').classList.add('hide');
+  $('#view').innerHTML = `<div class="onb" style="max-width:380px;text-align:center">
+    <div class="logo" style="width:44px;height:44px;margin:0 auto 16px;font-size:20px">🔒</div>
+    <h1 style="font-size:22px">Remote access</h1><p>Enter the PIN shown by <code>wake up</code> in your terminal.</p>
+    <form class="cmd" onsubmit="event.preventDefault();login(this.pin.value)"><input name="pin" type="password" inputmode="numeric" placeholder="6-digit PIN" autofocus><button class="btn pri">Unlock</button></form></div>`;
+}
+async function login(pin) {
+  const r = await fetch('/api/login', { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify({ pin }) }).then(r => r.json());
+  r.ok ? location.reload() : toast(r.error || 'Wrong PIN', true);
+}
+
+/* ============ onboarding ============ */
+let pendingResume = null;
+function renderNew() {
+  pendingResume = null;
+  $('#view').innerHTML = `
+    <button class="btn ghost menu-btn" onclick="$('#side').classList.add('open')">☰ People</button>
+    <div class="onb">
+      <h1>Land the call. <em>Skip the queue.</em></h1>
+      <p>Add a person: drop their resume and say what they want. Each job title × location becomes its own job area,
+         where the agent finds named hiring people and writes a tailored pitch for each.</p>
+      <div class="drop" id="drop" onclick="$('#file').click()">
+        <div style="font-size:26px">📄</div><b id="dropT">Upload resume (PDF)</b><small id="dropS">The profile is extracted automatically</small>
+      </div>
+      <form class="cmd" onsubmit="event.preventDefault();startNew()">
+        <input id="goal" placeholder="e.g. AI engineer or ML engineer in Dubai and Germany" autocomplete="off">
+        <button class="btn pri" id="goBtn">Continue →</button>
+      </form>
+      <div class="hint" style="text-align:center;margin-top:12px">No resume? Just type the goal and press Continue, then fill in the profile.</div>
+    </div>`;
+  const d = $('#drop');
+  d.ondragover = e => { e.preventDefault(); d.classList.add('over'); };
+  d.ondragleave = () => d.classList.remove('over');
+  d.ondrop = e => { e.preventDefault(); d.classList.remove('over'); pickResume(e.dataTransfer.files[0]); };
+  $('#goal').focus();
+}
+function pickResume(f) {
+  if (!f) return;
+  if (!/\.pdf$/i.test(f.name)) return toast('Resume must be a PDF', true);
+  pendingResume = f; $('#dropT').textContent = f.name; $('#dropS').textContent = 'Ready · add the goal and press Continue';
+}
+$('#file').onchange = e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  if (view === 'new') pickResume(f); else if (P) replaceResume(f);
+};
+async function startNew() {
+  const goal = $('#goal').value.trim();
+  if (!pendingResume && !goal) return toast('Add a resume or describe the job', true);
+  const fd = new FormData(); if (pendingResume) fd.append('file', pendingResume); fd.append('goal', goal);
+  $('#view').innerHTML = `<div class="onb" style="text-align:center"><div class="spinner"></div><h1 style="font-size:20px">${pendingResume ? 'Reading the resume…' : 'Creating profile…'}</h1>
+    <p>Extracting experience, wins, links and job areas. About 20–40 seconds.</p></div>`;
+  try {
+    const r = await api('/api/onboard', fd);
+    if (r.warning) toast(r.warning, true); else toast(`Profile ready · ${r.campaign_ids.length} job area${r.campaign_ids.length > 1 ? 's' : ''} created`);
+    expanded[r.person_id] = true; localStorage.expanded = JSON.stringify(expanded);
+    go('#/p/' + r.person_id);
+  } catch (e) { renderNew(); }
+}
+
+/* ============ person view ============ */
+const FIELDS = [
+  ['Identity'], ['name', 'Full name', 1], ['headline', 'Headline'], ['email', 'Email', 1], ['phone', 'Phone'],
+  ['linkedin', 'LinkedIn URL'], ['portfolio', 'GitHub / portfolio'], ['current_location', 'Based in'], ['experience', 'Years of experience', 1],
+  ['about', 'About', 0, 'ta'], ['Strengths'], ['skills', 'Skills & tools', 0, 'ta'], ['achievements', 'Top quantified wins (separate with ;)', 1, 'ta'],
+];
+async function loadPerson(id) { P = await api('/api/person/' + id); renderPerson(); }
+function renderPerson() {
+  const node = TREE.find(p => p.id === P.id) || { campaigns:[] };
+  const blank = k => !String(P[k] || '').trim();
+  const miss = FIELDS.filter(f => f[2] && blank(f[0])).map(f => f[1]);
+  $('#view').innerHTML = `
+    <button class="btn ghost menu-btn" onclick="$('#side').classList.add('open')">☰ People</button>
+    <div class="head">
+      <div style="display:flex;gap:14px;align-items:center"><div class="av" style="width:52px;height:52px;font-size:17px">${esc(initials(P.name))}</div>
+        <div><h1>${esc(P.name || 'Unnamed person')}</h1><p>${esc(P.headline || 'Complete the profile below')}</p></div></div>
+      <div class="actions"><button class="btn danger sm" onclick="delPerson()">Delete person</button></div>
+    </div>
+    ${miss.length ? `<div class="alert"><span>Needed before hunting: <b>${miss.map(esc).join(', ')}</b></span></div>` : ''}
+    <div class="card"><div class="card-h"><h3>Job areas</h3><button class="btn sm" onclick="addArea('${P.id}')">+ Add job area</button></div>
+      <div class="card-b"><div class="areas">
+        ${node.campaigns.map(c => `<div class="acard" onclick="go('#/c/${c.id}')">
+          <div style="display:flex;justify-content:space-between;gap:8px"><h4>${esc(c.title || 'Untitled role')}</h4>${c.active ? `<span class="live">${c.active}</span>` : ''}</div>
+          ${c.location ? `<span class="chip loc">📍 ${esc(c.location)}</span>` : '<span class="chip">no location</span>'}
+          <div class="row"><div><b>${c.stats.total || 0}</b>contacts</div><div><b style="color:var(--warn)">${c.stats.ready || 0}</b>ready</div><div><b style="color:var(--ok)">${c.stats.sent || 0}</b>sent</div></div>
+        </div>`).join('')}
+        <div class="acard new" onclick="addArea('${P.id}')">+ Add job area</div>
+      </div></div></div>
+    <div class="card"><div class="card-h"><h3>Profile</h3><button class="btn sm pri" onclick="savePerson()">Save changes</button></div>
+      <div class="card-b"><form class="grid" id="pform" onsubmit="event.preventDefault();savePerson()">
+        ${FIELDS.map(([k, l, req, t]) => !l ? `<div class="section-t">${k}</div>` : `
+          <div class="f ${t === 'ta' ? 'full' : ''}"><label>${esc(l)}${req && blank(k) ? '<span class="need">required</span>' : ''}</label>
+          ${t === 'ta' ? `<textarea class="in ${req && blank(k) ? 'miss' : ''}" name="${k}" rows="3">${esc(P[k])}</textarea>`
+                       : `<input class="in ${req && blank(k) ? 'miss' : ''}" name="${k}" value="${esc(P[k])}">`}</div>`).join('')}
+        <div class="section-t">Resume</div>
+        <div class="f full"><div class="resume">📄 <b>${esc(P.resume_name || 'No resume uploaded')}</b><span style="flex:1"></span>
+          <button type="button" class="btn sm" onclick="$('#file').click()">${P.resume_name ? 'Replace' : 'Upload PDF'}</button></div>
+          <span class="hint">Attached to every email sent for this person.</span></div>
+        <button class="hide"></button>
+      </form></div></div>`;
+}
+async function savePerson() {
+  P = await api('/api/person/' + P.id, Object.fromEntries(new FormData($('#pform'))));
+  toast('Profile saved'); await loadTree(); renderPerson();
+}
+async function replaceResume(f) {
+  const fd = new FormData(); fd.append('file', f);
+  P = await api(`/api/person/${P.id}/resume`, fd); toast('Resume replaced'); renderPerson();
+}
+async function delPerson() {
+  const node = TREE.find(p => p.id === P.id) || { campaigns:[] };
+  const total = node.campaigns.reduce((a, c) => a + (c.stats.total || 0), 0);
+  const r = await confirmBox(`Delete ${P.name || 'this person'}?`, `Removes the profile, resume and ${node.campaigns.length} job area(s). This can't be undone.`,
+    'Delete person', `Also delete their ${total} contacts and activity<small>Leave unticked to keep the records in the Excel export.</small>`);
+  if (!r) return;
+  await api(`/api/person/${P.id}${r.opt ? '?purge=1' : ''}`, undefined, 'DELETE'); toast('Person deleted');
+  localStorage.removeItem('last'); go('#/');
+}
+function addArea(pid) {
+  const m = modal(`<h3>Add job area</h3><p>One job title × location. Several locations, separated by commas, create one area each.</p>
+    <div class="f"><label>Job title</label><input class="in" id="at" placeholder="e.g. Machine Learning Engineer"></div>
+    <div class="f"><label>Location(s)</label><input class="in" id="al" placeholder="e.g. Dubai, Berlin, Munich"></div>
+    <div class="f"><label>Notes (level, salary, visa)</label><input class="in" id="an" placeholder="optional"></div>
+    <div class="bar"><button class="btn" data-close>Cancel</button><button class="btn pri" id="mok">Add</button></div>`);
+  m.querySelector('#at').focus();
+  m.querySelector('#mok').onclick = async () => {
+    const title = m.querySelector('#at').value.trim(), location_ = m.querySelector('#al').value.trim();
+    if (!title || !location_) return toast('Job title and location are required', true);
+    const r = await api(`/api/person/${pid}/campaign`, { title, location: location_, notes: m.querySelector('#an').value });
+    m.remove(); expanded[pid] = true; localStorage.expanded = JSON.stringify(expanded);
+    toast(`${r.ids.length} job area${r.ids.length > 1 ? 's' : ''} added`); go('#/c/' + r.ids[0]);
+  };
+}
+
+/* ============ campaign view ============ */
+async function loadCampaign(id) { C = await api('/api/campaign/' + id); renderCampaign(); }
+const running = () => C && C.campaign.active;
+const sendable = () => C.leads.filter(l => ['found', 'failed'].includes(l.status));
+function renderCampaign() {
+  const c = C.campaign, L = C.leads, n = s => L.filter(l => l.status === s).length;
+  const logEl = $('#log'), stick = !logEl || logEl.scrollTop + logEl.clientHeight >= logEl.scrollHeight - 30;
+  const blockers = [...C.person.missing.map(k => 'profile ' + k), ...(!c.title ? ['job title'] : []), ...(!c.location ? ['location'] : [])];
+  $('#view').innerHTML = `
+    <button class="btn ghost menu-btn" onclick="$('#side').classList.add('open')">☰ People</button>
+    <div class="crumb"><a href="#/p/${C.person.id}">${esc(C.person.name || 'Unnamed person')}</a><span>›</span><span>Job area</span></div>
+    <div class="head">
+      <div><h1>${esc(c.title || 'Untitled role')} ${c.location ? `<span class="chip loc">📍 ${esc(c.location)}</span>` : ''}</h1>
+        <p>${c.notes ? esc(c.notes) : 'Named hiring people at direct employers · verified source for every email'}</p></div>
+      <div class="actions">
+        ${running() ? `<span class="live">${c.active}…</span><button class="btn danger" onclick="cancelJob()">✕ Cancel</button>`
+                    : `<button class="btn pri" onclick="hunt()">⚡ Start hunt</button>`}
+      </div>
+    </div>
+    ${blockers.length ? `<div class="alert"><span>Before hunting, fill in: <b>${blockers.map(esc).join(', ')}</b></span>
+      <button class="btn sm" onclick="${C.person.missing.length ? `go('#/p/${C.person.id}')` : `tab='settings';renderCampaign()`}">Fix now</button></div>` : ''}
+    ${!C.person.has_resume ? `<div class="alert"><span>No resume on file: emails will go out without an attachment.</span><button class="btn sm" onclick="go('#/p/${C.person.id}')">Upload</button></div>` : ''}
+    <div class="stats">
+      <div class="stat"><small>Contacts</small><b>${L.length}</b></div>
+      <div class="stat"><small>Ready to send</small><b style="color:var(--warn)">${n('found')}</b></div>
+      <div class="stat"><small>Sent</small><b style="color:var(--ok)">${n('sent')}</b></div>
+      <div class="stat"><small>Failed</small><b style="color:var(--bad)">${n('failed')}</b></div>
+    </div>
+    <div class="tabs">${[['contacts', 'Contacts', L.length || ''], ['activity', 'Activity', running() ? '●' : ''], ['runs', 'Runs', C.runs.length || ''], ['settings', 'Settings', '']]
+      .map(([k, l, b]) => `<button class="tab ${tab === k ? 'on' : ''}" onclick="setTab('${k}')">${l}${b !== '' ? `<span class="n">${b}</span>` : ''}</button>`).join('')}</div>
+    ${tab === 'activity' ? activityTab() : tab === 'runs' ? runsTab() : tab === 'settings' ? settingsTab() : contactsTab()}`;
+  const nl = $('#log'); if (nl && stick) nl.scrollTop = nl.scrollHeight;
+}
+function setTab(t) { tab = t; localStorage['tab_' + C.campaign.id] = t; renderCampaign(); }
+
+function contactsTab() {
+  const L = C.leads.filter(l => filter === 'all' || l.status === filter);
+  const nSel = sendable().filter(l => sel.has(l.id)).length;
+  if (!C.leads.length) return `<div class="card"><div class="empty"><b>No contacts yet</b>${running() ? 'The agents are searching. Contacts appear here live.' : 'Start a hunt to find named HR and hiring people for this job area.'}</div></div>`;
+  return `<div class="card">
+    <div class="toolbar">
+      <div class="seg">${['all', 'found', 'sent', 'failed', 'skipped'].map(f => `<button class="${filter === f ? 'on' : ''}" onclick="filter='${f}';renderCampaign()">${f === 'found' ? 'Ready' : f[0].toUpperCase() + f.slice(1)} ${f === 'all' ? C.leads.length : C.leads.filter(l => l.status === f).length}</button>`).join('')}</div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <button class="btn sm ghost" onclick="toggleAll()">${nSel && nSel === sendable().length ? 'Clear selection' : 'Select all unsent'}</button>
+        <button class="btn sm pri" ${!nSel || running() ? 'disabled' : ''} onclick="sendSel()">✉ Send${nSel ? ' ' + nSel : ''}</button>
+      </div>
+    </div>
+    <div class="tscroll"><table><thead><tr><th style="width:36px"></th><th>Person</th><th>Company</th><th>Email</th><th class="hide-m">Location</th><th>Status</th></tr></thead><tbody>
+    ${L.map(l => `
+      <tr class="row" onclick="toggleOpen(${l.id}, event)">
+        <td>${['found', 'failed'].includes(l.status) ? `<input type="checkbox" ${sel.has(l.id) ? 'checked' : ''} onclick="event.stopPropagation();toggleSel(${l.id})">` : ''}</td>
+        <td><b>${esc(l.contact_name || '—')}</b><div class="sub">${esc(l.contact_title || '')}</div>${l.note ? `<div class="sub" style="color:var(--dim)">ⓘ ${esc(l.note)}</div>` : ''}</td>
+        <td>${esc(l.company)}<div class="sub"><a href="${esc(l.source_url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">source ↗</a> · ${open === l.id ? 'hide pitch' : 'pitch'}</div></td>
+        <td>${esc(l.email)}${l.sent_at ? `<div class="sub">sent ${esc(l.sent_at.slice(0, 16))}</div>` : ''}</td>
+        <td class="hide-m">${esc([l.city, l.country].filter(Boolean).join(', '))}</td>
+        <td><span class="badge b-${esc(l.status)}">${l.status === 'found' ? 'ready' : esc(l.status)}</span></td>
+      </tr>
+      ${open === l.id ? `<tr class="expand"><td></td><td colspan="5"><div class="pitch">
+        ${l.error ? `<div style="color:${l.status === 'skipped' ? 'var(--dim)' : 'var(--bad)'};font-size:12px">${esc(l.error)}</div>` : ''}
+        <input class="in" id="ps" value="${esc(l.subject)}" ${l.status === 'sent' ? 'disabled' : ''}>
+        <textarea class="in" id="pb" rows="9" ${l.status === 'sent' ? 'disabled' : ''}>${esc(l.body)}</textarea>
+        <div class="bar"><button class="btn sm danger" onclick="delLead(${l.id})">Delete</button><span style="flex:1"></span>
+          ${l.status === 'sent' ? '' : l.status === 'skipped' ? `<button class="btn sm" onclick="setLead(${l.id},{status:'found'})">Restore</button>`
+            : `<button class="btn sm ghost" onclick="setLead(${l.id},{status:'skipped'})">Skip</button>`}
+          ${l.status === 'sent' ? '' : `<button class="btn sm pri" onclick="setLead(${l.id},{subject:$('#ps').value,body:$('#pb').value})">Save pitch</button>`}</div>
+      </div></td></tr>` : ''}`).join('') || `<tr><td colspan="6" class="empty">Nothing here</td></tr>`}
+    </tbody></table></div></div>`;
+}
+function toggleOpen(id, e) { if (['INPUT', 'A'].includes(e.target.tagName)) return; open = open === id ? null : id; renderCampaign(); }
+function toggleSel(id) { sel.has(id) ? sel.delete(id) : sel.add(id); renderCampaign(); }
+function toggleAll() { const s = sendable().map(l => l.id); if (s.length && s.every(i => sel.has(i))) sel.clear(); else s.forEach(i => sel.add(i)); renderCampaign(); }
+async function setLead(id, d) { await api('/api/lead/' + id, d); if (d.status === 'skipped') sel.delete(id); toast(d.status ? 'Updated' : 'Pitch saved'); await loadCampaign(C.campaign.id); loadTree(); }
+async function delLead(id) {
+  if (!await confirmBox('Delete this contact?', 'It is removed from the list and from the Excel record.', 'Delete')) return;
+  await api('/api/lead/' + id, undefined, 'DELETE'); sel.delete(id); open = null; toast('Contact deleted'); await loadCampaign(C.campaign.id); loadTree();
+}
+async function sendSel() {
+  const ids = sendable().filter(l => sel.has(l.id)).map(l => l.id);
+  const m = modal(`<h3>Send ${ids.length} email${ids.length > 1 ? 's' : ''}?</h3>
+    <p>From the Gmail connected to Claude, ${C.person.has_resume ? 'with the resume attached' : '<b>without a resume</b>'}. Parallel batches of 10, about ${Math.max(1, Math.ceil(ids.length / 10))} minute(s).</p>
+    <div class="bar"><button class="btn" data-close>Cancel</button><button class="btn pri" id="mok">✉ Send now</button></div>`);
+  m.querySelector('#mok').onclick = async () => { m.remove(); await api(`/api/campaign/${C.campaign.id}/send`, { ids }); sel.clear(); toast('Sending started'); setTab('activity'); refreshNow(); };
+}
+
+function activityTab() {
+  return `<div class="card"><div class="card-h"><h3>Activity</h3>${running() ? `<span class="live">${C.campaign.active}</span>` : '<span class="hint">full log of every hunt and send</span>'}</div>
+    <div class="log" id="log">${C.events.length ? C.events.map(e => `<div class="${esc(e.level)}"><span class="tm">${esc(e.ts.slice(5, 16))}</span>${esc(e.msg)}</div>`).join('')
+      : '<span style="color:var(--mute)">No activity yet.</span>'}</div></div>`;
+}
+function runsTab() {
+  if (!C.runs.length) return `<div class="card"><div class="empty"><b>No runs yet</b>Every hunt and send is recorded here.</div></div>`;
+  return `<div class="card"><div class="tscroll"><table><thead><tr><th>Started</th><th>Type</th><th>Status</th><th>Result</th><th class="hide-m">Duration</th><th class="hide-m">Note</th></tr></thead><tbody>
+    ${C.runs.map(r => { const d = r.ended_at ? Math.round((new Date(r.ended_at.replace(' ', 'T')) - new Date(r.started_at.replace(' ', 'T'))) / 1000) : null;
+      return `<tr><td>${esc(r.started_at.slice(0, 16))}</td><td>${r.kind === 'hunt' ? '⚡ hunt' : '✉ send'}</td><td><span class="badge b-${esc(r.status)}">${esc(r.status)}</span></td>
+      <td>${r.result ?? 0} / ${r.requested ?? '—'}</td><td class="hide-m">${d === null ? '—' : d >= 60 ? Math.floor(d / 60) + 'm ' + (d % 60) + 's' : d + 's'}</td>
+      <td class="hide-m sub">${esc(r.error || '')}</td></tr>`; }).join('')}
+    </tbody></table></div></div>`;
+}
+function settingsTab() {
+  const c = C.campaign;
+  return `<div class="card"><div class="card-h"><h3>Job area settings</h3><button class="btn sm pri" onclick="saveCampaign()">Save</button></div>
+    <div class="card-b"><form class="grid" id="cform" onsubmit="event.preventDefault();saveCampaign()">
+      <div class="f"><label>Job title${!c.title ? '<span class="need">required</span>' : ''}</label><input class="in" name="title" value="${esc(c.title)}"></div>
+      <div class="f"><label>Location${!c.location ? '<span class="need">required</span>' : ''}</label><input class="in" name="location" value="${esc(c.location)}"></div>
+      <div class="f full"><label>Notes (level, salary, visa / relocation)</label><textarea class="in" name="notes" rows="3">${esc(c.notes)}</textarea></div>
+      <div class="f"><label>Default contacts per hunt</label><input class="in" name="default_count" type="number" min="1" max="100" value="${esc(c.default_count)}"></div>
+      <button class="hide"></button></form></div></div>
+    <div class="card"><div class="card-h"><h3>Danger zone</h3><button class="btn sm danger" onclick="delCampaign()">Delete job area</button></div></div>`;
+}
+async function saveCampaign() { C = await api('/api/campaign/' + C.campaign.id, Object.fromEntries(new FormData($('#cform')))); toast('Saved'); loadTree(); renderCampaign(); }
+async function delCampaign() {
+  const r = await confirmBox(`Delete ${C.campaign.name}?`, 'The job area is removed. This can\'t be undone.', 'Delete',
+    `Also delete its ${C.leads.length} contacts and activity<small>Leave unticked to keep the contacts in the Excel record.</small>`);
+  if (!r) return;
+  await api(`/api/campaign/${C.campaign.id}${r.opt ? '?purge=1' : ''}`, undefined, 'DELETE'); toast('Job area deleted');
+  const pid = C.person.id; localStorage.removeItem('last'); go('#/p/' + pid);
+}
+
+/* ============ hunt / cancel ============ */
+function hunt() {
+  const c = C.campaign, def = c.default_count || 10;
+  const m = modal(`<h3>How many contacts?</h3>
+    <p>Named HR / hiring people for <b>${esc(c.name)}</b>. Roughly 10 contacts per 2–4 minutes.</p>
+    <div style="display:flex;gap:8px;margin-bottom:10px">${[5, 10, 25, 50, 100].map(n => `<button class="btn sm qn" style="flex:1">${n}</button>`).join('')}</div>
+    <input class="in" id="hn" type="number" min="1" max="100" value="${def}" style="font-size:18px;text-align:center">
+    <div class="bar"><button class="btn" data-close>Cancel</button><button class="btn pri" id="mok">⚡ Start hunt</button></div>`);
+  const inp = m.querySelector('#hn'); inp.focus(); inp.select();
+  m.querySelectorAll('.qn').forEach(b => b.onclick = () => { inp.value = b.textContent; });
+  const start = async () => {
+    const count = Math.max(1, Math.min(100, parseInt(inp.value) || def)); m.remove();
+    await api(`/api/campaign/${c.id}/hunt`, { count }); toast(`Hunting ${count} contacts`); setTab('activity'); refreshNow();
+  };
+  m.querySelector('#mok').onclick = start; inp.onkeydown = e => { if (e.key === 'Enter') start(); };
+}
+async function cancelJob() { await api(`/api/campaign/${C.campaign.id}/cancel`, {}); toast('Cancelling…'); refreshNow(); }
+
+/* ============ live refresh ============ */
+let wasRunning = false, tick = 0;
+async function refreshNow() {
+  if (view !== 'campaign' || !C) return;
+  const id = C.campaign.id;
+  const next = await api('/api/campaign/' + id).catch(() => null);
+  if (!next || !C || C.campaign.id !== id) return;
+  C = next;
+  if (!typing() && !document.querySelector('.modal')) renderCampaign();
+  if (wasRunning && !running()) { toast('Job finished'); loadTree(); }
+  wasRunning = !!running();
+}
+setInterval(async () => {
+  tick++;
+  if (view === 'campaign' && C && (running() || tick % 5 === 0)) refreshNow();
+  if (tick % 4 === 0 && !document.querySelector('.modal')) loadTree().catch(() => {});
+}, 2000);
+
+route();
+</script>
+</body>
+</html>

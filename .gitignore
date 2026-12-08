@@ -1,0 +1,8 @@
+# personal data: resumes, contacts DB, Excel, PIN, logs
+data/
+backup_*/
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+tests/.e2e_*
